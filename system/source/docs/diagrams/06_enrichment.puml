@@ -1,0 +1,66 @@
+@startuml pdpurge_enrichment
+title Воркфлоу обогащения справочника — pdpurge Taxonomy Enrichment (17 узлов)
+
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+start
+:**Вебхук pdpurge-enrichment**
+POST из блокнота 04
+тело: run_id + topics[];
+:Разобрать тело вебхука
+(валидация run_id, topics);
+
+fork
+  :**Ответить блокноту сразу**
+  status: ok — без timeout;
+  end
+fork again
+  :Записать прогон в БД
+  bertopic_runs (DELETE + INSERT);
+  :Топики -> строки;
+  :Записать топики в БД
+  таблица topics;
+endfork
+
+:**Топики без маппинга**
+LEFT JOIN topic_mappings IS NULL
+topic_id >= 0
+(сюда же — ручной триггер);
+
+fork
+  :Загрузить справочник
+  SELECT из taxonomy;
+  :Справочник в текст
+  краткий + полный список веток;
+fork again
+endfork
+:Топик + справочник
+Merge: combineAll;
+
+while (есть топики без маппинга?) is (да)
+  :Построить промпт
+  топ-слова + примеры + ВЕСЬ справочник;
+  :**Вызов DeepSeek**
+  api.deepseek.com, deepseek-chat
+  temperature 0.1, json_object;
+  :Объединить ответ и метаданные
+  Merge: combineByPosition;
+  :Разобрать ответ LLM
+  валидация category + confidence;
+  :**Записать маппинг в БД**
+  CTE: INSERT taxonomy ON CONFLICT
+  + INSERT topic_mappings;
+endwhile (нет)
+
+stop
+
+note right
+  category в ответе LLM:
+  - exact_match  -> ветка уже есть
+  - new_function -> новая Проблема (source=llm_function)
+  - new_branch   -> новый Продукт/Раздел (source=llm_branch)
+  - unclear      -> taxonomy_id = NULL
+  - mapping_failed -> ошибка вызова LLM, taxonomy_id = NULL
+end note
+@enduml

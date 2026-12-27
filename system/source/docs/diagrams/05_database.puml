@@ -1,0 +1,88 @@
+@startuml pdpurge_db
+title База данных n8n-ticketanalytics — схема таблиц и связей
+
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam linetype ortho
+
+entity "tickets" as T {
+  * ticket_id : text  <<UNIQUE>>
+  --
+  run_id : text
+  description : text
+  transcription : text
+  created_at : text
+  updated_at : text
+  uploaded_at : timestamptz
+}
+
+entity "ticket_classifications" as TC {
+  * classification_id : bigserial  <<PK>>
+  --
+  run_id : text
+  ticket_id : text  <<FK>>
+  product / section / problem : text
+  taxonomy_confidence : real
+  match_score : real
+  match_top1..3_* : text
+  llm_parse_ok : boolean
+  taxonomy_rows_count : integer
+  ..UNIQUE (ticket_id, run_id)..
+}
+
+entity "taxonomy" as TX {
+  * taxonomy_id : bigserial  <<PK>>
+  --
+  product : text
+  section : text
+  problem : text
+  source : text  <<CHECK>>
+  created_at / updated_at : timestamptz
+  ..UNIQUE (product, section, problem)..
+}
+
+entity "bertopic_runs" as BR {
+  * run_id : text  <<PK>>
+  --
+  created_at : timestamptz
+  n_tickets : integer
+  n_topics : integer
+  n_outliers : integer
+  note : text
+}
+
+entity "topics" as TP {
+  * run_id : text  <<PK,FK>>
+  * topic_id : integer  <<PK>>
+  --
+  size : integer
+  keywords : text
+  representative_ticket_ids : text
+  representative_texts : text
+}
+
+entity "topic_mappings" as TM {
+  * run_id : text  <<PK,FK>>
+  * topic_id : integer  <<PK,FK>>
+  --
+  taxonomy_id : bigint  <<FK>>
+  category : text  <<CHECK>>
+  confidence : real  <<CHECK 0..1>>
+  reasoning : text
+  raw_response : text
+  llm_model : text
+  mapped_at : timestamptz
+}
+
+T   ||--o{ TC : ticket_id\nON DELETE CASCADE
+BR  ||--o{ TP : run_id\nON DELETE CASCADE
+TP  ||--o{ TM : (run_id, topic_id)\nON DELETE CASCADE
+TX  ||--o{ TM : taxonomy_id\nON DELETE SET NULL
+
+note bottom of TX
+  taxonomy также используется
+  воркфлоу классификации логически
+  (узел Taxonomy: Load from DB),
+  без формального FK на TC
+end note
+@enduml

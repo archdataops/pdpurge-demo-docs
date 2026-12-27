@@ -1,0 +1,62 @@
+@startuml pdpurge_taxonomy
+title Справочник taxonomy и расчёт taxonomy_confidence
+
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+package "Структура справочника (таблица taxonomy, демо: 46 веток)" #E8F0FE {
+  class "Продукт" as P {
+    8 продуктов (демо «Телетрон»)
+    --
+    Облачная АТС
+    Контакт-центр
+    Речевая аналитика ...
+    Голосовые роботы, Софтфон ...
+  }
+  class "Раздел" as S {
+    группа задач
+    --
+    Финансы и биллинг
+    Настройки и админ.
+    Обработка вызовов ...
+  }
+  class "Проблема" as Pr {
+    конкретный кейс
+    --
+    "Проблема с..."
+    "Вопрос по..."
+  }
+  class "source" as Src {
+    происхождение ветки
+    --
+    seed     — стартовое наполнение
+    manual   — добавлено вручную
+    llm_function — новая проблема
+    llm_branch   — новый продукт/раздел
+  }
+  P "1" *-- "many" S
+  S "1" *-- "many" Pr
+  Pr -- Src
+}
+
+note as N1 #FFF3E0
+  **Расчёт оценки соответствия (узел Match Taxonomy в n8n)**
+
+  LLM возвращает свободным текстом: product / section / problem
+  Каждое сравнивается со всеми ветками справочника по token-overlap (множества слов):
+
+      tokenScore(A,B) = |A &  B| / max(|A|, |B|)
+
+  **score** — взвешенная сумма по трём уровням:
+      score = 0.5 * product + 0.3 * section + 0.2 * problem
+
+  **taxonomy_confidence** — среднее уверенности LLM и оценки матчинга:
+      taxonomy_confidence = 0.5 * llm_confidence + 0.5 * score
+
+  **Порог 0.35:**
+      confidence >= 0.35  -> реальная ветка справочника (top-1 матч)
+      confidence <  0.35  -> корзина "Не классифицировано"
+end note
+
+P .. N1
+@enduml

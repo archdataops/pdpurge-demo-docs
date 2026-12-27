@@ -1,0 +1,59 @@
+@startuml pdpurge_architecture
+title Архитектура решения pdpurge — классификация обращений техподдержки
+
+skinparam componentStyle rectangle
+skinparam defaultFontName Arial
+skinparam shadowing false
+skinparam roundCorner 10
+
+package "ЛОКАЛЬНАЯ ЗОНА (ПК аналитика, ПДн не покидают машину)" #E8F0FE {
+  database "input/\n<run_id>/source.csv" as IN
+  component "00 csvreader\n(чтение CRM-выгрузки)" as NB0
+  component "01 obfuscate\n(обезличивание 152-ФЗ)" as NB1
+  component "02 verify\n(проверка маскинга)" as NB2
+  component "03 clean\n(очистка текста для NLP)" as NB3
+  component "04 bertopic\n(кластеризация тем)" as NB4
+  database "intermediate/\n<run_id>/" as MID
+  database "output/\n<run_id>/passed.csv" as OUT
+  database "processed/\n<run_id>/cleaned.csv" as PROC
+  component "pdpurge_core/\n(общий Python-модуль)" as CORE
+}
+
+cloud "DeepSeek API\napi.deepseek.com" as DS
+
+package "СЕРВЕРНАЯ ЗОНА (n8n + Postgres, self-hosted VPS)" #FFF3E0 {
+  component "n8n: воркфлоу\nобогащения справочника" as WF_ENR
+  component "n8n: воркфлоу\nклассификации тикетов" as WF_CLS
+  database "Postgres\nn8n-ticketanalytics" as PG
+}
+
+NB0 --> IN : source.csv +\nprepare_meta.json
+IN --> NB1
+NB1 --> MID : clean / audit /\noriginals / run_meta
+MID --> NB2
+NB2 --> OUT : passed / rejected /\nfalse_positives
+OUT --> NB3
+NB3 --> PROC : cleaned.csv (+ is_auto)
+PROC --> NB4
+
+NB4 ..> WF_ENR : вебхук:\nтопики прогона
+WF_ENR <--> DS : промпт на топик ->\nкатегория ветки
+WF_ENR --> PG : taxonomy + topics +\ntopic_mappings
+
+PROC ..> WF_CLS : форма: cleaned.csv
+WF_CLS <--> DS : промпт на тикет ->\nintent + product + ...
+WF_CLS --> PG : tickets +\nticket_classifications
+PG --> WF_CLS : taxonomy (справочник)
+
+CORE ..> NB0
+CORE ..> NB1
+CORE ..> NB2
+CORE ..> NB3
+CORE ..> NB4
+
+note bottom of CORE
+  Один модуль на все блокноты:
+  detectors / masking / io /
+  nlp_prep / topics / taxonomy_mapping
+end note
+@enduml

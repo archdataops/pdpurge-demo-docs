@@ -1,0 +1,48 @@
+@startuml pdpurge_workflows
+title Логика n8n-воркфлоу: классификация тикетов и обогащение справочника
+
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+== Воркфлоу классификации тикетов (37 узлов) ==
+
+actor "Аналитик" as User
+participant "Форма n8n" as Form
+participant "Map Fields /\nPrepare Text" as Prep
+database "Postgres" as PG1
+participant "Build Prompt" as BP
+participant "DeepSeek API" as DS1
+participant "Parse Response" as PR
+participant "Match Taxonomy" as MT
+
+User -> Form : загружает cleaned.csv
+Form -> Prep : нормализация кодировки,\nextract CSV, map полей
+Prep -> PG1 : Save to tickets (upsert)
+PG1 -> BP : Taxonomy: Load from DB\n(справочник)
+loop по каждому тикету
+  BP -> DS1 : промпт: intent (5 категорий) +\nproduct (строго из 17) + section + problem
+  DS1 -> PR : JSON-ответ
+  PR -> MT : llm_product / section / problem
+  MT -> MT : fuzzy-матчинг к веткам справочника,\nscore + taxonomy_confidence,\nпорог 0.35
+  MT -> PG1 : Save to ticket_classifications\n(23 колонки, top-3 матча)
+end
+MT --> User : Excel / S3-выгрузка результата
+
+== Воркфлоу обогащения справочника (17 узлов) ==
+
+participant "Блокнот 04" as NB4
+participant "Вебхук\npdpurge-enrichment" as Hook
+participant "Ответить\nблокноту" as Resp
+database "Postgres" as PG2
+participant "DeepSeek API" as DS2
+
+NB4 -> Hook : POST топики прогона BERTopic
+Hook -> Resp : сразу отвечает 200\n(блокнот не ждёт timeout)
+Hook -> PG2 : запись bertopic_runs + topics
+PG2 -> PG2 : выбрать топики без маппинга
+loop по каждому топику
+  PG2 -> DS2 : промпт: топик (keywords + примеры)\nна фоне справочника
+  DS2 -> PG2 : категория: exact_match /\nnew_function / new_branch / unclear
+  PG2 -> PG2 : запись в taxonomy +\ntopic_mappings
+end
+@enduml

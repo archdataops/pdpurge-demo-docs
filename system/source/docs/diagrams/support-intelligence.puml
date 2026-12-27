@@ -1,0 +1,47 @@
+@startuml
+skinparam componentStyle uml2
+left to right direction
+package "Local / Jupyter" {
+ component "00–03: CSV, PII, verification, cleaning" as Prep
+ component "04: BERTopic" as Topics
+ component "05: Batch sender" as Sender
+ Prep --> Topics : cleaned.csv
+ Prep --> Sender : cleaned.csv
+}
+package "Timeweb / Docker" {
+ component "n8n: Ticket Upload" as Upload
+ component "n8n: Classification V2.6" as Classifier
+ component "n8n: ETL" as ETL
+ component "n8n: CSV Export" as CSV
+ component "n8n: Knowledge Drafts" as KB
+ component "n8n: Taxonomy Enrichment (Dry Run)" as Review
+ database "PostgreSQL 16" as PG
+ Upload --> PG
+ PG --> Classifier : tickets + taxonomy
+ Classifier --> PG : results
+ Classifier --> ETL : run_id
+ PG --> ETL
+ PG --> CSV
+ PG --> KB
+ PG --> Review : taxonomy SELECT
+}
+cloud "DeepSeek API" as LLM
+package "Yandex Cloud" {
+ database "ClickHouse" as CH
+ component "DataLens" as BI
+ CH --> BI
+}
+artifact "Analytics CSV" as Export
+artifact "Markdown drafts" as MD
+artifact "Taxonomy review CSV" as RC
+Sender --> Upload : webhook / SSH
+Topics --> Review : keywords / webhook
+Classifier --> LLM
+KB --> LLM
+Review --> LLM
+ETL --> CH : HTTPS / JSONEachRow
+CSV --> Export
+KB --> MD
+Review --> RC
+note bottom of Review: No taxonomy writes in MVP
+@enduml

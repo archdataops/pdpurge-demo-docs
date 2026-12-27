@@ -1,0 +1,60 @@
+@startuml pdpurge_dataflow
+title Поток данных по блокнотам — от CRM-выгрузки до классификации
+
+skinparam defaultFontName Arial
+skinparam shadowing false
+
+|#E8F0FE|Локально (блокноты Jupyter)|
+start
+:CRM-выгрузка (любая кодировка/разделитель);
+:**00 csvreader**
+автоопределение кодировки,
+маппинг 4 колонок -> схема обфускатора,
+санитайзер дублей ticket_id;
+:**input/<run_id>/source.csv**
+(5 колонок, cp1251, ;);
+
+:**01 obfuscate**
+27 детекторов ПДн,
+retry-цикл (до 3 итераций),
+нумерованные маски [ФИО1]...;
+:**intermediate/<run_id>/**
+clean.csv / audit.csv /
+originals.csv / run_meta.json;
+
+:**02 verify**
+повторное сканирование,
+домаскинг, порог confidence,
+honest recall по originals;
+if (запись прошла проверку?) then (да)
+  :**output/<run_id>/passed.csv**;
+else (нет)
+  :rejected.csv /
+  false_positives.csv;
+  stop
+endif
+
+:**03 clean**
+лемматизация pymorphy3,
+удаление стоп-слов и паразитов,
+детект авто-обращений -> is_auto;
+:**processed/<run_id>/cleaned.csv**
+(description_cleaned,
+transcription_cleaned, is_auto);
+
+:**04 bertopic**
+эмбеддинги + UMAP + HDBSCAN,
+кластеризация в ~50-90 топиков;
+:topics_raw.csv +
+отправка вебхуком в n8n;
+
+|#FFF3E0|Сервер (n8n + Postgres)|
+:Воркфлоу обогащения:
+топики -> DeepSeek -> ветки taxonomy;
+:Воркфлоу классификации:
+cleaned.csv -> DeepSeek -> intent/product,
+fuzzy-матчинг к taxonomy;
+:ticket_classifications в Postgres
++ выгрузка в Excel/S3;
+stop
+@enduml
