@@ -1,2 +1,24 @@
-# pdpurge-demo-docs
-PDPurge — Public documentation and project showcase
+# PDPurge
+
+Обезличивание и аналитика обращений клиентской поддержки.
+
+## О проекте
+
+PDPurge — E2E-пайплайн обработки неструктурированных
+текстовых данных: очистка, обезличивание, тематическая
+классификация и аналитическая визуализация.
+
+Публичная демонстрация использует синтетические данные.
+
+## Технологии
+
+- Python, pandas, NLP
+- n8n
+- PostgreSQL
+- Apache Superset, Yandex DataLens
+- Docker
+- Docsify
+
+## Демонстрация
+
+[Открыть аналитический дашборд](https://datalens.ru/3jvcpxewigagm-pdpurge-support-intelligence)

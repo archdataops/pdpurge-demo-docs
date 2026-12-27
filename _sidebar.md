@@ -1,0 +1,4 @@
+- [Главная](/)
+- [Архитектура](docs/architecture.md)
+- [Обработка данных](docs/pipeline.md)
+- [Демонстрация](docs/demo.md)
