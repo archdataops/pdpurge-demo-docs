@@ -12,6 +12,17 @@
   * **Общее описание**
     * [Описание системы](/system/source/README.md)
     * [Описание решения](/system/source/docs/SOLUTION.md)
+    * [Как работает решение](/how-it-works/README.md)
+      * [Обезличивание](/how-it-works/01-obfuscation.md)
+      * [Верификация](/how-it-works/02-verification.md)
+      * [Очистка текста](/how-it-works/03-text-cleaning.md)
+      * [Тематическое моделирование](/how-it-works/04-topic-modeling.md)
+      * [Prompt Engineering](/how-it-works/05-prompt-engineering.md)
+      * [Taxonomy Matching](/how-it-works/06-taxonomy-matching.md)
+      * [Метрики уверенности](/how-it-works/07-confidence.md)
+      * [Оркестрация](/how-it-works/08-orchestration.md)
+      * [Knowledge Generation](/how-it-works/09-knowledge-generation.md)
+      * [E2E-тестирование](/how-it-works/10-e2e-testing.md)
     * [Быстрый старт](/system/source/docs/QUICKSTART.md)
 
   * **Архитектура и данные**
