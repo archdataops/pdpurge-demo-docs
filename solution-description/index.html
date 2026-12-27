@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDPurge — от обращений поддержки к аналитике и базе знаний</title>
+<meta name="description" content="Инженерный кейс PDPurge: локальное обезличивание, тематическое моделирование, LLM-классификация, ETL, BI и генерация базы знаний. Демонстрационный E2E на синтетических данных.">
+<link rel="canonical" href="https://archdataops.github.io/pdpurge-demo-docs/solution-description/">
+<meta property="og:title" content="PDPurge — Support Intelligence">
+<meta property="og:description" content="От CSV и обезличивания до аналитики и AI-черновиков документации. Инженерный кейс с результатами контрольного E2E-прогона.">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://archdataops.github.io/pdpurge-demo-docs/solution-description/">
+<meta property="og:image" content="https://archdataops.github.io/pdpurge-demo-docs/solution-description/assets/dashboard.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="top"><a class="brand" href="#top">PD<span>Purge</span></a><nav aria-label="Внешние ресурсы"><a href="../#/">Документация</a><a href="https://github.com/archdataops/pdpurge-demo-docs">GitHub</a></nav></div></header>
+<div class="hero" id="top"><div class="wrap">
+  <div class="label">Инженерный кейс · Support Intelligence</div>
+  <h1>От обращений поддержки<br>к аналитике и базе знаний</h1>
+  <p class="lead">PDPurge — сквозной пайплайн обработки текстовых обращений: локальное обезличивание, классификация с LLM, структурированная аналитика и подготовка черновиков документации на основе статистики.</p>
+  <div class="actions"><a class="button" href="https://datalens.ru/3jvcpxewigagm-pdpurge-support-intelligence">Открыть дашборд ↗</a><a class="button secondary" href="../#/how-it-works/README.md">Технические детали ↗</a></div>
+  <div class="hero-meta">Демонстрационный стенд · Синтетические данные · Контрольный прогон 27.12.2026, run 97</div>
+  <div class="metrics" aria-label="Итоги контрольного прогона">
+    <div class="metric"><b>994</b><span>обработанных обращения в BI</span></div>
+    <div class="metric"><b>8</b><span>продуктов</span></div>
+    <div class="metric"><b>41</b><span>тип проблем</span></div>
+  </div>
+  <figure class="hero-shot"><a class="shot" href="assets/dashboard.png" target="_blank" rel="noopener"><img src="assets/dashboard.png" alt="Дашборд Support Intelligence: 994 обращения, 8 продуктов, 41 тип проблем, оценки уверенности и распределения" width="1569" height="1167" fetchpriority="high"></a><figcaption>DataLens: итоговый аналитический срез контрольной партии. На скриншоте «Уверенность LLM» — прежнее название комбинированной метрики, не accuracy. Скриншоты открываются в полном размере по клику.</figcaption></figure>
+</div></div>
+<main class="wrap">
+<nav class="contents" aria-label="Содержание">
+<a href="#architecture">Архитектура</a><a href="#privacy">Обработка текста</a><a href="#llm">LLM и matching</a><a href="#orchestration">Оркестрация</a><a href="#results">E2E и BI</a><a href="#knowledge">База знаний</a><a href="#operations">Эксплуатация</a>
+</nav>
+<section id="architecture">
+<h2>Задача и архитектура</h2>
+<p class="prose">Текстовые обращения и транскрипты звонков содержат одновременно полезную информацию о проблемах и чувствительные сведения. Задача решения — получить воспроизводимую структуру для анализа поддержки, не передавая исходные персональные данные в облачный классификатор, и превратить частые темы в проверяемые гипотезы для базы знаний.</p>
+<div class="flow" aria-label="Основной конвейер">
+<div class="stage"><b>CRM / CSV</b><small>Описание, транскрипция, идентификатор, даты</small><span class="arrow" aria-hidden="true">→</span></div>
+<div class="stage"><b>Обезличивание</b><small>Python · Regex · морфология · NER</small><span class="arrow" aria-hidden="true">→</span></div>
+<div class="stage"><b>Верификация</b><small>Повторный поиск ПДн · отбраковка</small><span class="arrow" aria-hidden="true">→</span></div>
+<div class="stage"><b>Очистка и загрузка</b><small>pandas · CSV · webhook n8n</small></div>
+<div class="stage"><b>LLM-классификация</b><small>DeepSeek · JSON · taxonomy matching</small><span class="arrow" aria-hidden="true">→</span></div>
+<div class="stage"><b>PostgreSQL</b><small>Обращения · справочник · классификация</small><span class="arrow" aria-hidden="true">→</span></div>
+<div class="stage"><b>ClickHouse / DataLens</b><small>ETL · аналитическая витрина · BI</small></div>
+<div class="stage knowledge-stage"><b>Knowledge</b><small>Отдельный выход из PostgreSQL: SQL → LLM → Markdown → PR</small></div>
+</div>
+<div class="branch"><b>Параллельная ветка исследования:</b> после локальной верификации очищенный текст поступает в BERTopic для обнаружения повторяющихся тем. Тематическое моделирование не подменяет классификацию каждого тикета по справочнику. Статистика для Knowledge берётся из PostgreSQL, а BI-ветка использует ClickHouse.</div>
+<div class="cards">
+<div class="card"><h3>Privacy-first</h3><p>Исходные тексты, оригиналы и аудит замен остаются в локальной защищённой зоне.</p></div>
+<div class="card"><h3>Управляемая таксономия</h3><p>Модель интерпретирует текст, а программный алгоритм привязывает ответ к известной ветке справочника.</p></div>
+<div class="card"><h3>Human-in-the-loop</h3><p>AI-черновики создаются отдельно от проверенного контента. Публикация через PR требует ручного ревью и merge.</p></div>
+</div>
+<p class="stack"><strong>Стек:</strong> Python, Jupyter, pandas, pymorphy3, Natasha, sentence-transformers, UMAP, HDBSCAN, BERTopic, n8n, DeepSeek, PostgreSQL, ClickHouse, DataLens, Docker, Docsify, GitHub Pages.</p>
+</section>
+
+<section id="privacy">
+<h2>Локальная обработка и тематическое моделирование</h2>
+<div class="split equal">
+<div>
+<h3>Обезличивание и повторная проверка</h3>
+<p class="prose">Notebook 00 нормализует схему CSV; 01 ищет и маскирует персональные данные с помощью регулярных выражений, морфологии и распознавания сущностей. Notebook 02 повторно сканирует результат, обрабатывает найденные остаточные совпадения, разделяет strong/weak spans и отбраковывает рискованные записи. Notebook 03 очищает текст для NLP, сохраняя маски в основном потоке.</p>
+<p class="prose">В контрольной партии — 995 записей на входе, 7&nbsp;725 замен, 994 записи допущены после проверки, одна отклонена. Это факты прогона, не доказательство полного отсутствия ПДн.</p>
+<figure><a class="shot" href="assets/notebook-verification.png" target="_blank" rel="noopener"><img src="assets/notebook-verification.png" width="877" height="1166" loading="lazy" alt="Jupyter Notebook 02: верификация и финализация, конфигурация и повторная проверка"></a><figcaption>Notebook 02: код и процесс повторной проверки. На снимке следующий локальный запуск ещё выполняется; итоговые числа выше относятся к контрольной партии run 97.</figcaption></figure>
+<p><a class="link" href="../#/how-it-works/01-obfuscation.md">Алгоритм обезличивания →</a> · <a class="link" href="../#/how-it-works/02-verification.md">Верификация →</a></p>
+</div>
+<div>
+<h3>Обнаружение тем с BERTopic</h3>
+<p class="prose">Notebook 04 формирует эмбеддинги документов, уменьшает размерность с UMAP, выделяет плотностные кластеры с HDBSCAN и получает интерпретируемые ключевые слова через c-TF-IDF. Маски удаляются только в этой исследовательской ветке, чтобы не создавать искусственный тематический сигнал.</p>
+<p class="prose">Из 994 очищенных записей в BERTopic вошли 980; 14 коротких текстов пропущены. Получено 45 тем, 119 документов отнесены к outliers (topic −1).</p>
+<figure><a class="shot" href="assets/notebook-bertopic.png" target="_blank" rel="noopener"><img src="assets/notebook-bertopic.png" width="778" height="1189" loading="lazy" alt="Jupyter Notebook 04: обучение BERTopic и предварительный просмотр тем на синтетических текстах"></a><figcaption>Notebook 04: загрузка подготовленных текстов, настройки BERTopic, ключевые слова и примеры тем на синтетике.</figcaption></figure>
+<p><a class="link" href="../#/how-it-works/04-topic-modeling.md">Как устроено тематическое моделирование →</a></p>
+</div>
+</div>
+<div class="note warning"><strong>Граница защиты:</strong> детекторы и повторная проверка снижают риск, но не подтверждают юридическое соответствие, отсутствие утечек или качество обезличивания без отдельного аудита и размеченного корпуса. Публичное демо использует только синтетические данные.</div>
+</section>
+
+<section id="llm">
+<h2>Prompt Engineering и контролируемая классификация</h2>
+<p class="prose">Вместо попытки заставить LLM помнить полный справочник, пайплайн разделяет смысловую интерпретацию и выбор канонической ветки. Так результат можно проверять и аудировать программно.</p>
+<div class="split">
+<div>
+<h3>Контракт промпта</h3>
+<ul>
+<li>Входные поля <code>description</code> и <code>transcription</code> объединяются; текст обращения ограничен 6&nbsp;000 символами с маркером обрезки.</li>
+<li>Модель выбирает одно из пяти намерений: сломалось, как сделать, запрос информации, запрос улучшения, транзакционный запрос.</li>
+<li>Продукт выбирается из восьми допустимых значений, раздел и проблема формулируются в свободном виде.</li>
+<li>JSON-ответ парсится, проверяются четыре обязательных строковых поля; ошибки направляются в отдельную ветку.</li>
+</ul>
+<p><a class="link" href="../#/how-it-works/05-prompt-engineering.md">Структура промпта и обработка ошибок →</a></p>
+</div>
+<div>
+<h3>Пример контракта</h3>
+<pre>{
+  "intent": "Как сделать",
+  "intent_confidence": 0.82,
+  "product": "Облачная АТС",
+  "section": "Вход и учётные записи",
+  "problem": "Добавление сотрудника",
+  "taxonomy_confidence": 0.80,
+  "reasoning": "Нужна инструкция."
+}</pre>
+<p class="hero-meta">Иллюстративный синтетический пример, не запись реального ответа API. JSON mode не заменяет строгую проверку схемы.</p>
+</div>
+</div>
+<h3>Как рассчитывается уверенность</h3>
+<p class="prose">Для каждой тройки справочника вычисляется лексическое сходство по нормализованным уникальным токенам. Вес продукта выше веса раздела и проблемы. Ранжируются все кандидаты, сохраняются три лучших тройки; выбирается лучшая при достаточном итоговом балле.</p>
+<div class="formula" aria-label="Формулы метрик">
+<h3>Лексическое сходство</h3><code>Token score = |A ∩ B| / max(|A|, |B|)</code>
+<hr><h3>Сопоставление с таксономией</h3><code>Match score = 0.5 × Product + 0.3 × Section + 0.2 × Problem</code>
+<hr><h3>Итоговый балл классификации</h3><code>C = round₂(min(1, 0.5 × C<sub>LLM</sub> + 0.5 × Match score))</code>
+</div>
+<p class="prose">Например, при самооценке 0,80 и match score 0,7333… итоговый балл равен 0,77. Если после округления C &lt; 0,35, сохраняется статус «Не классифицировано». В приведённом примере C ≥ 0,35, поэтому выбирается лучшая ветка.</p>
+<figure><a class="shot" href="assets/postgresql-classification.png" target="_blank" rel="noopener"><img src="assets/postgresql-classification.png" width="1171" height="922" loading="lazy" alt="DBeaver: классифицированные синтетические обращения по продукту, разделу и проблеме, taxonomy_confidence и match_score"></a><figcaption>PostgreSQL: реальные строки демо-таблицы <code>ticket_classifications</code> для run 97. На снимке только топ-20 по confidence, поэтому нельзя интерпретировать их как распределение всей партии.</figcaption></figure>
+<div class="note"><strong>Важное ограничение:</strong> C — эвристическая оценка, а не вероятность правильной классификации. Веса и порог не откалиброваны на эталонной выборке; для оценки качества нужны разметка, accuracy, macro-F1 и анализ ошибок. Текущий парсер также требует усиления проверки диапазонов и enum-значений.</div>
+<p><a class="link" href="../#/how-it-works/06-taxonomy-matching.md">Taxonomy Matching →</a> · <a class="link" href="../#/how-it-works/07-confidence.md">Метрики уверенности →</a></p>
+</section>
+
+<section id="orchestration">
+<h2>Оркестрация и модель данных</h2>
+<p class="prose">Notebook 05 отправляет очищенный CSV порциями до тысячи строк. Upload V2 принимает чанки через webhook, сохраняет обращения в PostgreSQL и ведёт состояние партии. Только собранная non-test партия может запустить автоматический классификатор.</p>
+<figure><a class="shot" href="assets/workflow-upload.png" target="_blank" rel="noopener"><img src="assets/workflow-upload.png" width="1271" height="394" loading="lazy" alt="n8n Upload V2: webhook, CSV extraction, save to tickets, update batch meta, запуск классификатора"></a><figcaption>Ticket Upload V2: приём, маппинг и сохранение чанка, обновление batch_meta, запуск следующего воркфлоу. Старое имя узла V2.7.1 сохранено, ссылка в конфигурации переназначена на V2.7.2.</figcaption></figure>
+<p class="prose">Classification V2.7.2 объединяет получение тикетов, подготовку текста, вызов LLM, парсинг, matching, запись результатов и ETL в аналитическую витрину. После успешного завершения guarded-партии текущая версия может передать точные <code>run_id</code> и <code>batch_id</code> воркфлоу Knowledge V1.2.</p>
+<figure><a class="shot" href="assets/workflow-classification.png" target="_blank" rel="noopener"><img src="assets/workflow-classification.png" width="1443" height="550" loading="lazy" alt="n8n Classification V2.7.2: схема LLM-классификации, PostgreSQL, ClickHouse и Knowledge"></a><figcaption>Воркфлоу Classification V2.7.2: полный путь классификации и передачи управления. Схема новой версии не означает, что её полный E2E уже подтверждён.</figcaption></figure>
+<div class="split equal">
+<div><h3>Трассируемость обработки</h3><ul><li><strong>Batch ID</strong> — входная партия и состояние приёма.</li><li><strong>Run ID</strong> — конкретный прогон классификатора.</li><li><strong>Ticket ID</strong> — связь исходной записи с результатом и аналитической витриной.</li></ul><p class="prose">Guarded claim предотвращает повторный автоматический захват одной готовой партии. ETL проверяет уже существующие ID и отправляет только новые строки. Для существующего PR предусмотрен ранний выход до повторной генерации.</p></div>
+<div><h3>Основные сущности PostgreSQL</h3><p class="prose"><code>tickets</code> — входные обезличенные обращения; <code>ticket_classifications</code> — результат LLM и matching; <code>taxonomy</code> — справочник; <code>batch_meta</code> и <code>batch_chunks</code> — состояние загрузки.</p><p><a class="link" href="../#/how-it-works/08-orchestration.md">Детали оркестрации →</a></p></div>
+</div>
+<details class="details"><summary>Посмотреть ERD таблиц</summary><div class="gallery">
+<figure><a class="shot" href="assets/erd-tickets.png" target="_blank" rel="noopener"><img src="assets/erd-tickets.png" width="502" height="692" loading="lazy" alt="ERD: таблицы tickets и ticket_classifications"></a><figcaption>Связь обращения и его классификации.</figcaption></figure>
+<figure><a class="shot" href="assets/erd-batch.png" target="_blank" rel="noopener"><img src="assets/erd-batch.png" width="361" height="272" loading="lazy" alt="ERD: batch_chunks и batch_meta"></a><figcaption>Партия и зарегистрированные чанки.</figcaption></figure>
+</div></details>
+</section>
+
+<section id="results">
+<h2>Проверка E2E: от файла до дашборда</h2>
+<p class="prose">Контрольный прогон 27 декабря 2026 года: классификатор V2.7.1, run 97; генератор Knowledge V1.1 был вызван вручную после классификации. Цель — проверить целостность данных на переходах, а не точность модели.</p>
+<div class="split">
+<div class="table-wrap"><table><thead><tr><th>Контрольная точка</th><th>Записей</th></tr></thead><tbody>
+<tr><td>Вход в обфускатор</td><td>995</td></tr>
+<tr><td>Отклонено верификацией</td><td>1</td></tr>
+<tr><td>Допущено / очищено</td><td>994</td></tr>
+<tr><td>Загружено в n8n</td><td>994</td></tr>
+<tr><td>Классифицировано в PostgreSQL</td><td>994</td></tr>
+<tr><td>Вставлено ETL в ClickHouse</td><td>994</td></tr>
+<tr><td>В BI на выбранном диапазоне</td><td>994</td></tr>
+</tbody></table></div>
+<div><h3>Что показала SQL-сверка</h3><p class="prose">В run 97 успешно разобраны 994 JSON-ответа, ноль строк отмечены как «Не классифицировано». Средний комбинированный балл — 0,625 (на дашборде отображён 0,62). Это не точность классификации.</p><figure><a class="shot" href="assets/postgresql-reconciliation.png" target="_blank" rel="noopener"><img src="assets/postgresql-reconciliation.png" width="1032" height="531" loading="lazy" alt="SQL-сверка run 97: 994 classified, 994 successful parsing, 0 unclassified, средняя confidence 0.625"></a><figcaption>SQL-проверка конкретного run_id в PostgreSQL: классификация и успешный парсинг.</figcaption></figure></div>
+</div>
+<h3>Из агрегатов — в аналитические гипотезы</h3>
+<p class="prose">ClickHouse хранит аналитическую проекцию для DataLens. BI-отчёт позволяет фильтровать обращения по периоду, продукту, разделу и проблеме, наблюдать динамику и распределение confidence/match score.</p>
+<p class="prose">На контрольном срезе самая частая ветка — «Облачная АТС / Вход и учётные записи / Добавление сотрудника»: <strong>172 из 994 обращений (17,3%)</strong>. Это сигнал приоритизировать изучение документации и причины обращений, а не доказательство конкретного пробела в ней.</p>
+<figure><a class="shot" href="assets/postgresql-aggregate.png" target="_blank" rel="noopener"><img src="assets/postgresql-aggregate.png" width="1073" height="709" loading="lazy" alt="SQL-агрегат топ проблем по числу обращений, среднему confidence и match score"></a><figcaption>SQL-агрегация run 97: топ проблем по объёму, средние комбинированные баллы и match score. Эти агрегаты используются как вход для подготовки материалов.</figcaption></figure>
+<div class="note"><strong>Что проверено и что нет.</strong> Числа относятся к одному контрольному срезу (не общей витрине после новых загрузок). Новый автоматический путь Upload V2 → Classification V2.7.2 → Knowledge V1.2 настроен и опубликован в n8n; его полный E2E на новой партии пока отдельно не подтверждён. Нет заявлений о SLA или доказанном ML-качестве.</div>
+<p><a class="link" href="../#/how-it-works/10-e2e-testing.md">Протокол E2E и сценарии проверки →</a> · <a class="link" href="https://datalens.ru/3jvcpxewigagm-pdpurge-support-intelligence">Интерактивный DataLens ↗</a></p>
+</section>
+
+<section id="knowledge">
+<h2>AI-черновики базы знаний через GitHub PR</h2>
+<p class="prose">Knowledge Generation превращает статистическую находку в материал для дальнейшего исследования. По завершённому <code>run_id</code> выполняется SQL-агрегация; DeepSeek получает категории и агрегированные метрики, а не тексты тикетов. Результат проходит валидацию формата и преобразуется в два Markdown-документа: черновик статьи поддержки и аналитическую заметку с гипотезами для эксперта.</p>
+<figure><a class="shot" href="assets/workflow-knowledge.png" target="_blank" rel="noopener"><img src="assets/workflow-knowledge.png" width="1383" height="539" loading="lazy" alt="n8n Knowledge Drafts V1.2: проверка партии, SQL, DeepSeek, Markdown, создание GitHub PR"></a><figcaption>Knowledge Drafts V1.2: автоматический или ручной вход, проверка прогона, ранний поиск существующего PR, генерация и контролируемая публикация.</figcaption></figure>
+<div class="cards"><div class="card"><h3>Данные</h3><p>Только статистика классифицированной синтетической партии. Признак происхождения должен быть явно подтверждён.</p></div><div class="card"><h3>Публикация</h3><p>Запись в публичную review-ветку только при opt-in. Документы и изменения двух индексов попадают в один коммит.</p></div><div class="card"><h3>Ревью</h3><p>Ветка публична сразу; автоматического merge нет. AI-текст остаётся черновиком и требует содержательной проверки экспертом.</p></div></div>
+<p class="prose">Для run 97 генератор V1.1 создал <a href="https://github.com/archdataops/pdpurge-demo-docs/pull/2">Pull Request #2</a> с четырьмя изменёнными файлами: двумя Markdown-черновиками и двумя индексами разделов. PR вручную принят; материалы появились на Pages.</p>
+<div class="gallery">
+<figure><a class="shot" href="assets/github-pr-diff.png" target="_blank" rel="noopener"><img src="assets/github-pr-diff.png" width="1561" height="1250" loading="lazy" alt="GitHub PR #2: diff нового Markdown-документа с гипотезами, run 97"></a><figcaption>Дифф PR: гипотезы о пробелах документации, вопросы для эксперта, приоритеты и исходная SQL-статистика.</figcaption></figure>
+<figure><a class="shot" href="assets/github-pr-merged.png" target="_blank" rel="noopener"><img src="assets/github-pr-merged.png" width="1048" height="951" loading="lazy" alt="GitHub PR #2 со статусом Merged"></a><figcaption>PR #2 принят вручную — доказательство доставки материалов, не экспертная валидация самих инструкций.</figcaption></figure>
+</div>
+<figure><a class="shot" href="assets/docs-published.png" target="_blank" rel="noopener"><img src="assets/docs-published.png" width="1554" height="1257" loading="lazy" alt="Публичный Docsify: аналитические материалы, включая ссылку на run 97"></a><figcaption>Портал документации после публикации: индекс новых автоматических материалов включает run 97; другие ссылки относятся к предыдущим прогонам.</figcaption></figure>
+<p><a class="link" href="../#/how-it-works/09-knowledge-generation.md">Как работает Knowledge Generation →</a> · <a class="link" href="../#/analytics/">Аналитические материалы →</a> · <a class="link" href="../#/support/">База знаний поддержки →</a></p>
+</section>
+
+<section id="operations">
+<h2>Эксплуатация и дальнейшее развитие</h2>
+<p class="prose">Демо-стенд развёрнут на Linux VPS в Docker. Homer объединяет инженерные ссылки (рабочие пайплайны, сервисы, аналитика, репозитории и архив версий), Portainer используется для управления контейнерами, Uptime Kuma — для мониторинга доступности. Техническая документация поддерживается в Markdown и доступна через Docsify / GitHub Pages.</p>
+<div class="gallery">
+<figure><a class="shot" href="assets/homer.png" target="_blank" rel="noopener"><img src="assets/homer.png" width="1106" height="1112" loading="lazy" alt="Homer: инженерная консоль ArchDataOps с разделами Pipeline, Services, Analytics, Development и Archive"></a><figcaption>Homer: единая инженерная точка входа, текущие версии отделены от архива.</figcaption></figure>
+<figure><a class="shot" href="assets/portainer.png" target="_blank" rel="noopener"><img src="assets/portainer.png" width="1117" height="624" loading="lazy" alt="Portainer: состояние Docker-контейнеров демонстрационного стенда"></a><figcaption>Portainer: контейнеры стенда на момент снимка.</figcaption></figure>
+</div>
+<h3>Следующие инженерные задачи</h3>
+<ul>
+<li>Подтвердить новый автоматический E2E на свежей синтетической партии и проверить повторные вызовы, неполные чанки и ошибки API.</li>
+<li>Добавить эталонную разметку и тесты качества PII-детекторов, измерить precision/recall и проверить утечки.</li>
+<li>Усилить JSON-валидацию, проверить prompt injection и калибровать уверенность классификатора на независимой выборке.</li>
+<li>Проверить устойчивость ETL, обработку сбоев и корректность фильтрации дат.</li>
+</ul>
+<div class="actions"><a class="button" href="../#/how-it-works/README.md">Подробно об алгоритмах ↗</a><a class="button secondary" href="https://github.com/archdataops/pdpurge-demo-docs">Репозиторий документации ↗</a><a class="button secondary" href="https://github.com/archdataops">GitHub-профиль ↗</a></div>
+</section>
+</main>
+<footer class="foot"><div class="wrap"><span>PDPurge · Демонстрационный инженерный кейс · 27 декабря 2026</span><a href="#top">К началу ↑</a></div></footer>
+</body>
+</html>

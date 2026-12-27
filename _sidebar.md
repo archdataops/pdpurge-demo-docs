@@ -12,6 +12,7 @@
   * **Общее описание**
     * [Описание системы](/system/source/README.md)
     * [Описание решения](/system/source/docs/SOLUTION.md)
+    * [Демонстрация решения](https://archdataops.github.io/pdpurge-demo-docs/solution-description/)
     * [Как работает решение](/how-it-works/README.md)
       * [Обезличивание](/how-it-works/01-obfuscation.md)
       * [Верификация](/how-it-works/02-verification.md)
